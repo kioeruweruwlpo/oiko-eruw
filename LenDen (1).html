@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LenDen</title>
+<meta name="claude:search" content="LenDen is an English ledger and bookkeeping app for tracking credit given and received per customer, plus daily income and expense, with monthly reports and text backup. Styled like a red cloth account book.">
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600&family=Tiro+Bangla&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f7f8f5;--card:#fff;--ink:#1d2433;--mute:#626a7a;--line:#dde1da;--red:#a3211f;--neg:#b3261e;--pos:#1c7349;--gold:#e8b448;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#151821;--card:#1e222d;--ink:#eceef3;--mute:#a2a9b8;--line:#333948;--red:#86201f;--neg:#ff8a80;--pos:#6fd3a0}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#151821;--card:#1e222d;--ink:#eceef3;--mute:#a2a9b8;--line:#333948;--red:#86201f;--neg:#ff8a80;--pos:#6fd3a0}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Hind Siliguri',sans-serif}
+main,header>div{max-width:34rem;margin:auto;padding:1rem}
+header{background:var(--red);color:#fff;border-bottom:3px dashed var(--gold)}
+h1{font:2rem 'Tiro Bangla',serif;margin:0}
+nav{display:flex;gap:.25rem;flex-wrap:wrap}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:.5rem .7rem}
+button{cursor:pointer}nav button{background:none;color:#fff;border-color:#fff5}
+nav button.on{background:var(--gold);color:#1d2433;border-color:var(--gold);font-weight:600}
+input,select,textarea{width:100%;margin:.25rem 0}
+.sum{display:flex;gap:1rem;margin:.5rem 0}.sum div{flex:1;border-bottom:2px solid var(--line)}
+.sum b{display:block;font-size:1.3rem}
+.row{display:flex;justify-content:space-between;gap:.5rem;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:.75rem 0}
+.row>span{min-width:0;overflow-wrap:anywhere}small{color:var(--mute);display:block}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.two{display:flex;gap:.5rem;margin:.5rem 0}.two button{flex:1;font-weight:600}
+form{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.75rem;margin:.75rem 0}
+body{overflow-x:hidden}
+#splash{position:fixed;inset:0;z-index:20;background:var(--red);color:#fff;display:grid;place-items:center;text-align:center;padding:2rem;transition:transform .5s,visibility .5s}
+#splash h2{font:3.5rem 'Tiro Bangla',serif;margin:0;border-bottom:3px dashed var(--gold)}
+#enter,.fab{background:var(--gold);color:#1d2433;border:0;font-weight:600}
+#enter{padding:.8rem 2rem;border-radius:2rem}
+body.open #splash{transform:translateX(-100%);visibility:hidden}
+body.open header,body.open main{animation:in .6s ease-out}
+@keyframes in{from{transform:translateX(100vw)}}
+main{padding-bottom:6rem}
+.fab{position:fixed;right:1rem;bottom:calc(1rem + env(safe-area-inset-bottom,0px));border-radius:2rem;padding:.9rem 1.3rem;font-size:1.1rem;box-shadow:0 3px 10px #0005}
+.av{flex:none;width:2.6rem;height:2.6rem;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;font-weight:600}
+.row{align-items:center}.row>span:not(.av){flex:1}
+@media(prefers-reduced-motion:reduce){#splash{transition:none}body.open header,body.open main{animation:none}}
+</style>
+</head>
+<body>
+<div id="splash"><div><h2>LenDen</h2><p>Your credit book. Who took what, who paid, and when.</p><button id="enter">Open my book</button></div></div>
+<header><div><h1>LenDen</h1><nav id="nav"></nav></div></header>
+<main id="app"></main>
+<script>
+const KEY='lenden-v1',$=s=>document.querySelector(s);
+let db={p:[],t:[]},saved=true;
+try{const r=localStorage.getItem(KEY);if(r)db=JSON.parse(r)}catch(e){saved=false}
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(db));saved=true}catch(e){saved=false}};
+let ref=null,chain=Promise.resolve(),cloud='Connecting…';
+const status=t=>{cloud=t;const el=document.querySelector('#cloud');if(el)el.textContent=t};
+const push=()=>{if(!ref)return;status('Saving online…');const copy=JSON.parse(JSON.stringify(db));
+ chain=chain.then(()=>ref.set(copy)).then(()=>status('Saved online to your Claude account'),()=>status('Online save failed. Copy a backup.'))};
+const save=()=>{db.ts=Date.now();keep();push()};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const tk=n=>'₹'+Math.abs(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const day=d=>new Date(d+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const label={give:'Took credit',get:'Paid',in:'Income',out:'Expense'};
+let tab='khata',party=null,form=null,q='',month=today().slice(0,7),sure='',adding=false;
+// যোগ-বিয়োগ-গুণ-ভাগ, বাংলা সংখ্যাও চলে
+function calc(s){
+ s=s.replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/[,\s]/g,'').replace(/×/g,'*').replace(/÷/g,'/');
+ if(!/^\d+(\.\d+)?([-+*\/]\d+(\.\d+)?)*$/.test(s))return NaN;
+ const sum=[];
+ for(const m of s.matchAll(/([-+*\/]?)(\d+(?:\.\d+)?)/g)){const o=m[1],n=+m[2];
+  if(o=='*')sum.push(sum.pop()*n);else if(o=='/')sum.push(sum.pop()/n);else sum.push(o=='-'?-n:n)}
+ return Math.round(sum.reduce((a,b)=>a+b,0)*100)/100;
+}
+const bal=id=>db.t.filter(t=>t.pid===id).reduce((s,t)=>s+(t.type=='give'?t.a:-t.a),0);
+const boxes=(a,x,b,y)=>`<div class="sum"><div>${a}<b class="pos">${tk(x)}</b></div><div>${b}<b class="neg">${tk(y)}</b></div></div>`;
+const entry=t=>{const p=db.p.find(p=>p.id===t.pid),good=t.type=='get'||t.type=='in';
+ return `<button class="row" data-edit="${t.id}"><span>${esc(t.note||label[t.type])}<small>${day(t.d)} ${p?esc(p.n):''}</small></span><b class="${good?'pos':'neg'}">${label[t.type]} ${tk(t.a)}</b></button>`};
+const list=a=>a.slice().sort((x,y)=>y.d.localeCompare(x.d)).map(entry).join('')||'<p>No entries yet. Add one with the buttons above.</p>';
+const del=(k,t)=>`<button type="button" data-del="${k}">${sure==k?'Tap again to confirm':t}</button>`;
+function entryForm(){if(!form)return'';const t=form;
+ return `<form id="ef"><b>${label[t.type]}</b><input name="a" inputmode="text" placeholder="Amount (e.g. 120+50*2)" value="${t.a??''}" required><input name="note" placeholder="Note" value="${esc(t.note)}"><input name="d" type="date" value="${t.d||today()}" required><p class="neg" id="err"></p><div class="two"><button>Save</button><button type="button" data-cancel>Cancel</button>${t.id?del('t:'+t.id,'Delete'):''}</div></form>`}
+const adds=(a,b)=>`<div class="two"><button class="${a=='give'?'neg':'pos'}" data-new="${a}">${label[a]}</button><button class="${b=='get'?'pos':'neg'}" data-new="${b}">${label[b]}</button></div>`;
+const views={
+ khata(){
+  const p=db.p.find(p=>p.id===party);
+  if(p){const b=bal(p.id);return `<div class="two"><button data-back>Back</button>${del('p:'+p.id,'Delete customer')}</div><h2>${esc(p.n)}<small>${esc(p.ph)}</small></h2><h3 class="${b>0?'pos':'neg'}">${b>0?'You will get '+tk(b):b<0?'You will give '+tk(b):'Settled up'}</h3>${adds('give','get')}${entryForm()}${list(db.t.filter(t=>t.pid===p.id))}`}
+  const all=db.p.map(p=>bal(p.id));
+  return boxes('Total to get',all.filter(x=>x>0).reduce((a,b)=>a+b,0),'Total to give',all.filter(x=>x<0).reduce((a,b)=>a+b,0))+(adding?`<form id="pf"><b>Create account</b><input name="n" placeholder="Name" required><input name="ph" inputmode="tel" placeholder="Phone (optional)"><div class="two"><button>Create account</button><button type="button" data-cancel>Cancel</button></div></form>`:'')+`<input id="q" placeholder="Search name" value="${esc(q)}"><div id="pl">${people()}</div>${adding?'':'<button class="fab" data-add>+ Create account</button>'}`},
+ cash(){const a=db.t.filter(t=>!t.pid),s=k=>a.filter(t=>t.type==k).reduce((x,t)=>x+t.a,0),n=s('in')-s('out');
+  return boxes('Total income',s('in'),'Total expense',s('out'))+`<h3 class="${n<0?'neg':'pos'}">${n<0?'Shortfall':'In hand'} ${tk(n)}</h3>${adds('in','out')}${entryForm()}${list(a)}`},
+ report(){const a=db.t.filter(t=>t.d.startsWith(month)),s=k=>a.filter(t=>t.type==k).reduce((x,t)=>x+t.a,0);
+  return `<input type="month" id="m" value="${month}">`+boxes('Income',s('in'),'Expense',s('out'))+boxes('Money received',s('get'),'Credit given',s('give'))+entryForm()+list(a)},
+ backup(){return `<p>Records are saved online to your Claude account when the line above says so. Deleting this app erases them, so also keep a copy of the text below.</p><textarea id="bk" rows="6">${esc(JSON.stringify(db))}</textarea><div class="two"><button data-copy>Copy</button><button data-restore>${sure=='r'?'This replaces current data. Tap again':'Restore'}</button></div><p id="msg"></p>`}
+};
+function people(){return db.p.filter(p=>(p.n+p.ph).toLowerCase().includes(q.toLowerCase())).map(p=>{const b=bal(p.id);return `<button class="row" data-p="${p.id}"><span class="av">${esc([...p.n][0].toUpperCase())}</span><span>${esc(p.n)}<small>${esc(p.ph)}</small></span><b class="${b>0?'pos':'neg'}">${b>0?'Get':b<0?'Give':''} ${tk(b)}</b></button>`}).join('')||'<p>No accounts yet. Tap + to create one.</p>'}
+function draw(){
+ $('#nav').innerHTML=[['khata','Ledger'],['cash','Cashbook'],['report','Report'],['backup','Backup']].map(([k,n])=>`<button data-tab="${k}" class="${tab==k?'on':''}">${n}</button>`).join('');
+ $('#app').innerHTML=`<small id="cloud">${cloud}</small>`+(saved?'':'<p class="neg">This browser is not saving. Copy a backup.</p>')+views[tab]();
+}
+async function connect(){
+ const btn=$('#enter');btn.disabled=true;btn.textContent='Loading…';let late=false;
+ const ready=()=>{btn.disabled=false;btn.textContent='Open my book'};
+ const off=()=>status('Saved on this device only');
+ const timer=setTimeout(()=>{late=true;off();ready()},10000);
+ try{
+  const store=await window.claude?.use('db'),user=await window.claude?.use('user'),id=await user?.id();
+  if(store&&id){
+   const r=store.doc('data/users/'+id+'/book'),snap=await r.get();
+   if(!late&&(snap.exists||!snap.metadata.fromCache)){
+    ref=r;const c=snap.exists?JSON.parse(JSON.stringify(snap.data())):null;
+    if(c&&(c.ts||0)>=(db.ts||0)){db=c;keep();status('Saved online to your Claude account')}
+    else if(db.p.length||db.t.length)push();else status('Online saving is on')
+   }else off()
+  }else off()
+ }catch(e){off()}
+ if(!late){clearTimeout(timer);ready();draw()}
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(b.id=='enter'){document.body.classList.add('open');return}
+ if(d.tab){adding=false;tab=d.tab;party=form=null;sure=''}
+ else if(d.p){party=d.p;form=null}
+ else if('add'in d){adding=true;draw();scrollTo(0,0);$('#pf input').focus();return}
+ else if('back'in d){party=form=null}
+ else if(d.new){form={type:d.new,pid:tab=='khata'?party:null}}
+ else if(d.edit){form={...db.t.find(t=>t.id===d.edit)}}
+ else if('cancel'in d){form=null;adding=false}
+ else if(d.del){if(sure!=d.del){sure=d.del;b.textContent='Tap again to confirm';return}
+  const[k,id]=d.del.split(':');
+  if(k=='t')db.t=db.t.filter(t=>t.id!==id);else{db.p=db.p.filter(p=>p.id!==id);db.t=db.t.filter(t=>t.pid!==id);party=null}
+  form=null;sure='';save()}
+ else if('copy'in d){$('#bk').select();const no=()=>$('#msg').textContent='Press and hold the text to copy.';
+  try{navigator.clipboard.writeText($('#bk').value).then(()=>$('#msg').textContent='Copied.',no)}catch(x){no()}return}
+ else if('restore'in d){let x;try{x=JSON.parse($('#bk').value);if(!Array.isArray(x.p)||!Array.isArray(x.t))throw 0}catch(z){$('#msg').textContent='That text is not valid. Paste the full backup.';return}
+  if(sure!='r'){sure='r';b.textContent='This replaces current data. Tap again';return}
+  db={p:x.p,t:x.t};sure='';save();tab='khata'}
+ else return;
+ draw();
+});
+document.addEventListener('submit',e=>{
+ e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f));
+ if(f.id=='pf'){if(!v.n.trim())return;const id=uid();db.p.push({id,n:v.n.trim(),ph:v.ph.trim()});party=id;adding=false}
+ else{const a=calc(v.a);if(!(a>0&&isFinite(a))){$('#err').textContent='Enter a valid amount.';return}
+  const t={...form,a,note:v.note.trim(),d:v.d,id:form.id||uid()};
+  db.t=db.t.filter(x=>x.id!==t.id).concat(t);form=null}
+ save();draw();
+});
+document.addEventListener('input',e=>{if(e.target.id=='q'){q=e.target.value;$('#pl').innerHTML=people()}});
+document.addEventListener('change',e=>{if(e.target.id=='m'&&e.target.value){month=e.target.value;form=null;draw()}});
+draw();connect();
+</script>
+</body>
+</html>
